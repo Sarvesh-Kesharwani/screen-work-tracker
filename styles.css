@@ -1736,11 +1736,12 @@ svg {
 }
 
 .fixed-rule {
-  flex: 0 0 148px;
+  flex: 0 0 174px;
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
   padding: 8px 13px;
+  cursor: pointer;
 }
 
 .fixed-rule span,
@@ -1751,11 +1752,27 @@ svg {
   letter-spacing: 0.11em;
 }
 
-.fixed-rule strong {
+.fixed-rule:focus-within {
+  border-color: rgba(220, 255, 100, 0.42);
+}
+
+.fixed-rule select {
+  width: 100%;
   margin-top: 1px;
+  padding: 0 17px 0 0;
+  border: 0;
+  outline: 0;
   color: var(--lime);
+  background: transparent;
   font-family: var(--mono);
   font-size: 9.5px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.fixed-rule select option {
+  color: #dce4e1;
+  background: #101821;
 }
 
 .category-editor-head {

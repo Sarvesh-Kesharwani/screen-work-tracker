@@ -21,7 +21,9 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const APP_NAME = "Vantage";
 const MODEL = "jev-1.16.0";
-const CAPTURE_INTERVAL_MS = 60_000;
+const DEFAULT_CAPTURE_INTERVAL_MINUTES = 1;
+const MIN_CAPTURE_INTERVAL_MINUTES = 1;
+const MAX_CAPTURE_INTERVAL_MINUTES = 15;
 const FIRST_CAPTURE_DELAY_MS = 1_800;
 const MAX_HISTORY = 10_000;
 const MAX_SNAPSHOTS = 60;
@@ -84,6 +86,14 @@ async function writeJson(file, value) {
   await rename(temporary, file);
 }
 
+function captureIntervalMinutes() {
+  return settings?.captureIntervalMinutes || DEFAULT_CAPTURE_INTERVAL_MINUTES;
+}
+
+function captureIntervalMs() {
+  return captureIntervalMinutes() * 60_000;
+}
+
 function slugify(value) {
   return String(value || "")
     .trim()
@@ -99,6 +109,13 @@ function clampText(value, maximum, fallback = "") {
 
 function normalizeSettings(candidate) {
   const incoming = Array.isArray(candidate?.categories) ? candidate.categories : [];
+  const requestedInterval = Number(candidate?.captureIntervalMinutes);
+  const captureIntervalMinutes = Number.isFinite(requestedInterval)
+    ? Math.min(
+        MAX_CAPTURE_INTERVAL_MINUTES,
+        Math.max(MIN_CAPTURE_INTERVAL_MINUTES, Math.round(requestedInterval)),
+      )
+    : DEFAULT_CAPTURE_INTERVAL_MINUTES;
   const used = new Set();
   const categories = [];
 
@@ -119,6 +136,7 @@ function normalizeSettings(candidate) {
   }
 
   return {
+    captureIntervalMinutes,
     categories: categories.length >= 2 ? categories : structuredClone(DEFAULT_CATEGORIES),
   };
 }
@@ -158,7 +176,8 @@ function publicState() {
     tracking,
     busy,
     nextCaptureAt,
-    intervalSeconds: CAPTURE_INTERVAL_MS / 1000,
+    intervalMinutes: captureIntervalMinutes(),
+    intervalSeconds: captureIntervalMs() / 1000,
     maxSnapshots: MAX_SNAPSHOTS,
     apiConfigured: Boolean(process.env.TYPESAFE_API_KEY?.trim()),
     model: MODEL,
@@ -271,7 +290,7 @@ function clearCaptureTimer() {
   captureTimer = null;
 }
 
-function scheduleCapture(delay = CAPTURE_INTERVAL_MS) {
+function scheduleCapture(delay = captureIntervalMs()) {
   clearCaptureTimer();
   if (!tracking) {
     nextCaptureAt = null;
@@ -284,8 +303,11 @@ function scheduleCapture(delay = CAPTURE_INTERVAL_MS) {
     captureTimer = null;
     nextCaptureAt = null;
     if (tracking && !busy) await runCapture("scheduled");
-    if (tracking) {
-      const next = Math.max((scheduledFor ?? Date.now()) + CAPTURE_INTERVAL_MS, Date.now() + 1_000);
+    if (tracking && !captureTimer) {
+      const next = Math.max(
+        (scheduledFor ?? Date.now()) + captureIntervalMs(),
+        Date.now() + 1_000,
+      );
       scheduleCapture(next - Date.now());
     }
   }, delay);
@@ -430,6 +452,7 @@ async function runCapture(trigger) {
   broadcastState();
   const startedAt = Date.now();
   const capturedAt = new Date().toISOString();
+  const intervalMinutes = captureIntervalMinutes();
   const id = randomUUID();
   let restoreWindow = () => {};
 
@@ -461,6 +484,7 @@ async function runCapture(trigger) {
       probabilities: answer.probabilities || {},
       model: response.model || MODEL,
       rubricVersion: CLASSIFIER_VERSION,
+      intervalMinutes,
       inputTokens: Number(response.usage?.input_tokens) || 0,
       outputTokens: Number(response.usage?.output_tokens) || 0,
       durationMs: Date.now() - startedAt,
@@ -548,7 +572,7 @@ function registerIpc() {
   ipcMain.handle("tracker:capture-now", async () => {
     if (busy) return { started: false, reason: "busy" };
     await runCapture("manual");
-    if (tracking) scheduleCapture(CAPTURE_INTERVAL_MS);
+    if (tracking) scheduleCapture(captureIntervalMs());
     return { started: true };
   });
   ipcMain.handle("tracker:get-snapshot", async (_event, id) => {
@@ -562,17 +586,27 @@ function registerIpc() {
       return null;
     }
   });
-  ipcMain.handle("tracker:save-categories", async (_event, categories) => {
-    settings = normalizeSettings({ categories });
+  ipcMain.handle("tracker:save-settings", async (_event, candidate) => {
+    const previousInterval = captureIntervalMinutes();
+    settings = normalizeSettings(candidate);
     await writeJson(paths.settingsFile, settings);
     lastError = null;
-    broadcastState();
+    if (tracking && previousInterval !== captureIntervalMinutes()) {
+      scheduleCapture(captureIntervalMs());
+    } else {
+      broadcastState();
+    }
     return publicState();
   });
   ipcMain.handle("tracker:reset-categories", async () => {
-    settings = structuredClone(DEFAULT_SETTINGS);
+    const previousInterval = captureIntervalMinutes();
+    settings = normalizeSettings(structuredClone(DEFAULT_SETTINGS));
     await writeJson(paths.settingsFile, settings);
-    broadcastState();
+    if (tracking && previousInterval !== captureIntervalMinutes()) {
+      scheduleCapture(captureIntervalMs());
+    } else {
+      broadcastState();
+    }
     return publicState();
   });
   ipcMain.handle("tracker:export-csv", () => exportCsv());

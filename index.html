@@ -47,7 +47,8 @@
             <p class="eyebrow"><span></span> YOUR DAY, IN FOCUS</p>
             <h1>Where did today<br /><em>actually go?</em></h1>
             <p class="hero-description">
-              One quiet frame each minute. Jev names the work, Vantage keeps the pattern.
+              <span id="cadenceDescription">One quiet frame each minute.</span>
+              Jev names the work, Vantage keeps the pattern.
               <span class="privacy-inline">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.7 2.9 8.6 7 10 4.1-1.4 7-5.3 7-10V6l-7-3Z" /><path d="m9 12 2 2 4-4" /></svg>
                 Processed by TypeSafe · history stays local
@@ -146,7 +147,7 @@
             <div class="tracked-total">
               <span>CLASSIFIED TODAY</span>
               <strong id="trackedTotal">0m</strong>
-              <small>one frame = one minute</small>
+              <small id="sampleWeightLabel">each frame = 1 minute</small>
             </div>
           </div>
 
@@ -212,7 +213,7 @@
             </div>
             <p class="section-kicker">TYPESAFE RUN RATE</p>
             <h2>Pennies for perspective.</h2>
-            <p class="cost-copy">Estimated for <strong>16 hours daily</strong> at 960 Jev image calls per day.</p>
+            <p class="cost-copy">Estimated for <strong>16 hours daily</strong> at <span id="dailyCallCount">960</span> Jev image calls per day.</p>
 
             <div class="cost-price">
               <span>₹</span>
@@ -261,10 +262,26 @@
               <span id="dialogApiSubtitle">Key comes from TYPESAFE_API_KEY · never stored in this repo</span>
             </div>
           </div>
-          <div class="fixed-rule">
-            <span>CADENCE</span>
-            <strong>Every 60 sec</strong>
-          </div>
+          <label class="fixed-rule" for="captureIntervalSelect">
+            <span>CAPTURE FREQUENCY</span>
+            <select id="captureIntervalSelect" aria-label="Capture frequency">
+              <option value="1">Every 1 minute</option>
+              <option value="2">Every 2 minutes</option>
+              <option value="3">Every 3 minutes</option>
+              <option value="4">Every 4 minutes</option>
+              <option value="5">Every 5 minutes</option>
+              <option value="6">Every 6 minutes</option>
+              <option value="7">Every 7 minutes</option>
+              <option value="8">Every 8 minutes</option>
+              <option value="9">Every 9 minutes</option>
+              <option value="10">Every 10 minutes</option>
+              <option value="11">Every 11 minutes</option>
+              <option value="12">Every 12 minutes</option>
+              <option value="13">Every 13 minutes</option>
+              <option value="14">Every 14 minutes</option>
+              <option value="15">Every 15 minutes</option>
+            </select>
+          </label>
         </div>
 
         <div class="category-editor-head">
@@ -292,7 +309,7 @@
           <button class="quiet-button" id="resetCategoriesButton" type="button">Restore defaults</button>
           <div>
             <button class="quiet-button" id="cancelSettingsButton" type="button">Cancel</button>
-            <button class="primary-button compact" id="saveSettingsButton" type="submit">Save categories</button>
+            <button class="primary-button compact" id="saveSettingsButton" type="submit">Save settings</button>
           </div>
         </footer>
       </form>

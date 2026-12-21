@@ -5,7 +5,7 @@ contextBridge.exposeInMainWorld("vantage", {
   setTracking: (value) => ipcRenderer.invoke("tracker:set-tracking", Boolean(value)),
   captureNow: () => ipcRenderer.invoke("tracker:capture-now"),
   getSnapshot: (id) => ipcRenderer.invoke("tracker:get-snapshot", id),
-  saveCategories: (categories) => ipcRenderer.invoke("tracker:save-categories", categories),
+  saveSettings: (settings) => ipcRenderer.invoke("tracker:save-settings", settings),
   resetCategories: () => ipcRenderer.invoke("tracker:reset-categories"),
   exportCsv: () => ipcRenderer.invoke("tracker:export-csv"),
   openDataFolder: () => ipcRenderer.invoke("tracker:open-data-folder"),

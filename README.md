@@ -2,10 +2,10 @@
 
 <img src="assets/logo.svg" width="112" alt="Vantage eye-and-clock logo" />
 
-**One quiet frame each minute. Jev names the work, Vantage keeps the pattern.**
+**One quiet frame per interval. Jev names the work, Vantage keeps the pattern.**
 
 Vantage is a local-first desktop dashboard built with JavaScript, HTML, and CSS.
-Every minute it captures the display under the mouse pointer, sends that JPEG to
+At the selected cadence it captures the display under the mouse pointer, sends that JPEG to
 [TypeSafe Jev](https://docs.typesafe.ai/models), and records whether the screen
 shows the **DSC Project**, **Timepass**, or **Wiki Watch**. Activity that does
 not fit any of those is recorded as **Outside tracked scope** and is not added
@@ -13,18 +13,21 @@ to any category total.
 
 The renderer is plain HTML/CSS/JS. Electron is the thin JavaScript runtime that
 provides capabilities a sandboxed web page cannot safely provide on its own:
-desktop capture, a Windows tray icon, a persistent minute timer, and a main
+desktop capture, a Windows tray icon, a persistent interval timer, and a main
 process that keeps `TYPESAFE_API_KEY` away from page scripts.
 
 ## What it does
 
-- Captures one screen frame every 60 seconds while tracking is active.
+- Captures one screen frame every 1–15 minutes while tracking is active
+  (default: every minute). Choose 2, 3, or another interval in Settings.
 - Uses the display under the mouse cursor, resized to a TypeSafe-safe JPEG.
 - Sends the frame and category rubric to `jev-1.16.0` using TypeSafe's official
   JavaScript SDK and image input.
 - Shows today's classified time, attention mix, 24-hour rhythm strip, recent
   frames, confidence, latency, and measured token usage.
 - Estimates the real daily TypeSafe cost in USD and INR from live token usage.
+- Stores the cadence on each frame, so switching from 1 to 2 or 3 minutes
+  mid-day does not rewrite the weight of earlier samples.
 - Lets categories, names, and Jev descriptions be edited from Settings.
 - Exports history as CSV, opens the local data folder, pauses tracking, captures
   immediately, and clears history.
@@ -126,11 +129,14 @@ Runtime data lives outside the repository:
 
 ## Cost for 16 hours a day
 
-At one frame per minute:
+The Settings selector controls API call frequency and the live cost estimate.
+For 16 tracked hours:
 
-```text
-16 hours × 60 minutes = 960 Jev calls/day
-```
+| Cadence | Jev calls/day | Intro rate, through 31 Dec 2026 | Standard rate, from 1 Jan 2027 |
+| --- | ---: | ---: | ---: |
+| Every 1 minute | 960 | **₹9.68/day** · $0.1045 | **₹19.36/day** · $0.2091 |
+| Every 2 minutes | 480 | **₹4.84/day** · $0.0523 | **₹9.68/day** · $0.1045 |
+| Every 3 minutes | 320 | **₹3.23/day** · $0.0348 | **₹6.45/day** · $0.0697 |
 
 The revised structured rubric adds tool-specific evidence and the outside-scope
 option. Three live frames under this rubric measured 5,184, 5,184, and 5,187
@@ -140,13 +146,9 @@ input tokens: an average of **5,185 tokens/frame**. Using that live average:
 960 × 5,185 = 4,977,600 input tokens/day
 ```
 
-At the current TypeSafe Jev 1.16 introductory rate of **$0.021 per million
-input tokens** (through 31 December 2026 UTC), with output tokens free:
-
-| Basis | USD/day | INR/day at ₹92.585127/USD |
-| --- | ---: | ---: |
-| Live measured, introductory rate | $0.1045 | **₹9.68** |
-| Same usage, standard rate from 1 Jan 2027 | $0.2091 | **₹19.36** |
+The table uses the current TypeSafe Jev 1.16 introductory rate of **$0.021 per
+million input tokens** (through 31 December 2026 UTC) and the standard
+**$0.042** rate afterward; output tokens are free.
 
 The app displays the rate that is effective for the current date and updates its
 estimate from every current-rubric `usage.input_tokens` reading; superseded
@@ -167,7 +169,8 @@ npm run check
 npm test
 ```
 
-The unit tests cover exact-folder/tool criteria, outside-scope mapping and
+The unit tests cover per-frame cadence weights, 1/2/3-minute daily estimates,
+exact-folder/tool criteria, outside-scope mapping and
 exclusion from tracked time, billable usage for ignored frames, local-day
 filtering, category totals, timeline gaps and dominance, duration formatting,
 measured usage aggregation, conic chart data, the introductory/standard pricing

@@ -71,6 +71,30 @@ test("formats durations compactly", () => {
   assert.equal(formatDuration(61), "1h 1m");
 });
 
+test("each capture contributes the cadence active when it was taken", () => {
+  const now = new Date(2026, 11, 21, 12, 0);
+  const entries = [
+    {
+      ...entry(new Date(2026, 11, 21, 10, 0).toISOString(), "dsc-project"),
+      intervalMinutes: 1,
+    },
+    {
+      ...entry(new Date(2026, 11, 21, 10, 2).toISOString(), "dsc-project"),
+      intervalMinutes: 2,
+    },
+    {
+      ...entry(new Date(2026, 11, 21, 10, 5).toISOString(), "timepass"),
+      intervalMinutes: 3,
+    },
+  ];
+  const summary = summarizeEntries(entries, ["dsc-project", "timepass"]);
+  assert.equal(summary.samples, 3);
+  assert.equal(summary.trackedMinutes, 6);
+  assert.deepEqual(summary.categories, { "dsc-project": 3, timepass: 3 });
+  const timeline = buildDayTimeline(entries, now, 48);
+  assert.equal(timeline.reduce((sum, slice) => sum + slice.minutes, 0), 6);
+});
+
 test("applies the documented introductory and standard Jev rates", () => {
   assert.equal(effectiveUsdRate(new Date("2026-12-31T23:59:59Z")), 0.021);
   assert.equal(effectiveUsdRate(new Date("2027-01-01T00:00:00Z")), 0.042);
@@ -94,6 +118,26 @@ test("estimates a 16-hour day from 960 calls and measured input tokens", () => {
     now: new Date("2027-01-01T00:00:00Z"),
   });
   assert.ok(Math.abs(standard.usd - 0.08064) < 1e-12);
+});
+
+test("daily call count and cost scale with a 2- or 3-minute cadence", () => {
+  const twoMinutes = estimateDailyCost({
+    averageInputTokens: 5_185,
+    intervalMinutes: 2,
+    now: new Date("2026-12-21T00:00:00Z"),
+  });
+  assert.equal(twoMinutes.captures, 480);
+  assert.equal(twoMinutes.intervalMinutes, 2);
+  assert.ok(Math.abs(twoMinutes.usd - 0.0522648) < 1e-12);
+
+  const threeMinutes = estimateDailyCost({
+    averageInputTokens: 5_185,
+    intervalMinutes: 3,
+    now: new Date("2026-12-21T00:00:00Z"),
+  });
+  assert.equal(threeMinutes.captures, 320);
+  assert.equal(threeMinutes.intervalMinutes, 3);
+  assert.ok(Math.abs(threeMinutes.usd - 0.0348432) < 1e-12);
 });
 
 test("aggregates measured usage and ignores failed captures", () => {

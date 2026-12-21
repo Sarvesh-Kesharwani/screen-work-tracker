@@ -58,9 +58,10 @@ export function summarizeEntries(
 
   const counted = successfulEntries(entries, minimumRubricVersion);
   for (const entry of counted) {
+    const sampleMinutes = Math.max(0.1, Number(entry.intervalMinutes) || minutesPerSample);
     if (!(entry.category in categories)) categories[entry.category] = 0;
-    categories[entry.category] += minutesPerSample;
-    trackedMinutes += minutesPerSample;
+    categories[entry.category] += sampleMinutes;
+    trackedMinutes += sampleMinutes;
   }
 
   return {
@@ -91,7 +92,7 @@ export function buildDayTimeline(
     const index = Math.min(slices - 1, Math.max(0, Math.floor(((timestamp - start) / span) * slices)));
     const bucket = buckets[index];
     const record = bucket.get(entry.category) || { minutes: 0, latest: 0 };
-    record.minutes += minutesPerSample;
+    record.minutes += Math.max(0.1, Number(entry.intervalMinutes) || minutesPerSample);
     record.latest = Math.max(record.latest, timestamp);
     bucket.set(entry.category, record);
   }
@@ -151,12 +152,15 @@ export function totalUsage(entries, minimumRubricVersion = 0) {
 export function estimateDailyCost({
   averageInputTokens,
   trackedHours = TRACKED_HOURS_PER_DAY,
+  intervalMinutes = 1,
   now = new Date(),
   usdToInr = PRICING.usdToInr,
 } = {}) {
-  const captures = Math.round(trackedHours * 60);
+  const minutesPerFrame = Math.min(15, Math.max(1, Math.round(Number(intervalMinutes) || 1)));
+  const captures = Math.round((trackedHours * 60) / minutesPerFrame);
   const tokens = Math.max(0, Number(averageInputTokens) || 0) * captures;
   return {
+    intervalMinutes: minutesPerFrame,
     captures,
     inputTokens: tokens,
     ...costForTokens(tokens, now, usdToInr),

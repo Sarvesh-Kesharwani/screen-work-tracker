@@ -49,6 +49,7 @@ const elements = {
   captureButton: $("captureButton"),
   captureButtonLabel: $("captureButtonLabel"),
   settingsButton: $("settingsButton"),
+  cadenceDescription: $("cadenceDescription"),
   apiWarning: $("apiWarning"),
   latestTitle: $("latestTitle"),
   latestTime: $("latestTime"),
@@ -65,6 +66,7 @@ const elements = {
   confidenceFill: $("confidenceFill"),
   todayDate: $("todayDate"),
   trackedTotal: $("trackedTotal"),
+  sampleWeightLabel: $("sampleWeightLabel"),
   statGrid: $("statGrid"),
   rhythmLegend: $("rhythmLegend"),
   timeline: $("timeline"),
@@ -82,6 +84,7 @@ const elements = {
   averageTokens: $("averageTokens"),
   fxRate: $("fxRate"),
   pricingNote: $("pricingNote"),
+  dailyCallCount: $("dailyCallCount"),
   appVersion: $("appVersion"),
   snapshotLimit: $("snapshotLimit"),
   settingsDialog: $("settingsDialog"),
@@ -90,6 +93,7 @@ const elements = {
   cancelSettingsButton: $("cancelSettingsButton"),
   saveSettingsButton: $("saveSettingsButton"),
   resetCategoriesButton: $("resetCategoriesButton"),
+  captureIntervalSelect: $("captureIntervalSelect"),
   addCategoryButton: $("addCategoryButton"),
   categoryEditor: $("categoryEditor"),
   dialogApiOrb: $("dialogApiOrb"),
@@ -190,8 +194,12 @@ function renderStatus(now = Date.now()) {
     elements.statusText.textContent = "PAUSED · NO CAPTURES";
   } else if (appState.nextCaptureAt) {
     const seconds = Math.max(0, Math.ceil((appState.nextCaptureAt - now) / 1000));
+    const minutesPart = Math.floor(seconds / 60);
+    const secondsPart = seconds % 60;
     elements.statusText.textContent =
-      seconds <= 3 ? "LIVE · CAPTURING SOON" : `LIVE · NEXT FRAME IN 00:${String(seconds).padStart(2, "0")}`;
+      seconds <= 3
+        ? "LIVE · CAPTURING SOON"
+        : `LIVE · NEXT FRAME IN ${String(minutesPart).padStart(2, "0")}:${String(secondsPart).padStart(2, "0")}`;
   } else {
     elements.statusText.textContent = "LIVE · STARTING";
   }
@@ -297,6 +305,12 @@ function renderToday(todayEntries, now) {
   const ids = categories.map((category) => category.id);
   const summary = summarizeEntries(todayEntries, ids, 1, CLASSIFIER_VERSION);
   const total = summary.trackedMinutes;
+  const cadence = appState.intervalMinutes || 1;
+
+  elements.cadenceDescription.textContent =
+    cadence === 1 ? "One quiet frame each minute." : `One quiet frame every ${cadence} minutes.`;
+  elements.sampleWeightLabel.textContent =
+    cadence === 1 ? "each frame = 1 minute" : `each new frame = ${cadence} minutes`;
 
   elements.todayDate.textContent = new Date(now)
     .toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short" })
@@ -386,12 +400,14 @@ function renderDonut(summary, categories, palette) {
 function renderCaptureList(entries) {
   thumbnailRefs.clear();
   const recent = entries.slice(0, 8);
+  const cadence = appState.intervalMinutes || 1;
   if (!recent.length) {
+    const frameWeight = cadence === 1 ? "classified minute" : `classified ${cadence}-minute block`;
     elements.captureList.innerHTML = `
       <div class="empty-captures">
         <img src="assets/logo.svg" alt="" />
         <strong>No signals recorded yet</strong>
-        <span>Vantage will place each classified minute here. Keep the window open or let it run quietly in the tray.</span>
+        <span>Vantage will place each ${frameWeight} here. Keep the window open or let it run quietly in the tray.</span>
       </div>`;
     return;
   }
@@ -457,6 +473,9 @@ function renderCaptureList(entries) {
 function renderCost(entries, now) {
   const usage = totalUsage(entries, CLASSIFIER_VERSION);
   const rate = effectiveUsdRate(new Date(now));
+  const intervalMinutes = appState.intervalMinutes || 1;
+  const dailyCalls = Math.round((16 * 60) / intervalMinutes);
+  elements.dailyCallCount.textContent = dailyCalls;
 
   elements.tokenRate.textContent = `$${rate.toFixed(3)} / M`;
   elements.fxRate.textContent = `₹${PRICING.usdToInr.toFixed(2)} / $`;
@@ -471,18 +490,22 @@ function renderCost(entries, now) {
     return;
   }
 
-  const estimate = estimateDailyCost({ averageInputTokens: usage.averageInputTokens, now: new Date(now) });
+  const estimate = estimateDailyCost({
+    averageInputTokens: usage.averageInputTokens,
+    intervalMinutes,
+    now: new Date(now),
+  });
   const inrDigits = estimate.inr < 10 ? 1 : 0;
   elements.dailyCostInr.textContent = estimate.inr.toLocaleString("en-IN", {
     minimumFractionDigits: inrDigits,
     maximumFractionDigits: inrDigits,
   });
-  elements.dailyCostUsd.textContent = `$${estimate.usd.toFixed(4)} USD · 960 calls × ${compactNumber(usage.averageInputTokens)} input tokens`;
+  elements.dailyCostUsd.textContent = `$${estimate.usd.toFixed(4)} USD · ${estimate.captures} calls × ${compactNumber(usage.averageInputTokens)} input tokens`;
   elements.averageTokens.textContent = `${compactNumber(usage.averageInputTokens)} tok`;
   elements.pricingNote.textContent =
     rate === PRICING.introductoryUsdPerMillion
-      ? `Live average over ${usage.captures} ${usage.captures === 1 ? "frame" : "frames"} · introductory rate through 31 Dec 2026 · output free.`
-      : `Live average over ${usage.captures} ${usage.captures === 1 ? "frame" : "frames"} · standard rate · output free.`;
+      ? `Every ${intervalMinutes}m · live average over ${usage.captures} ${usage.captures === 1 ? "frame" : "frames"} · introductory rate through 31 Dec 2026 · output free.`
+      : `Every ${intervalMinutes}m · live average over ${usage.captures} ${usage.captures === 1 ? "frame" : "frames"} · standard rate · output free.`;
 }
 
 function renderAll(now = Date.now()) {
@@ -505,6 +528,7 @@ function applyState(next) {
 
 function populateSettings() {
   settingsDraft = structuredClone(appState.settings.categories);
+  elements.captureIntervalSelect.value = String(appState.settings.captureIntervalMinutes || 1);
   elements.dialogApiOrb.classList.toggle("is-missing", !appState.apiConfigured);
   elements.dialogApiTitle.textContent = appState.apiConfigured
     ? "TypeSafe connection ready"
@@ -599,10 +623,11 @@ async function saveSettings(event) {
   }
   elements.saveSettingsButton.disabled = true;
   try {
-    const next = await api.saveCategories(cleaned);
+    const captureIntervalMinutes = Number(elements.captureIntervalSelect.value);
+    const next = await api.saveSettings({ categories: cleaned, captureIntervalMinutes });
     applyState(next);
     closeSettings();
-    showToast("Categories saved. They apply to the next frame.");
+    showToast(`Saved. Next frame will be captured every ${captureIntervalMinutes} ${captureIntervalMinutes === 1 ? "minute" : "minutes"}.`);
   } catch (error) {
     handleError(error);
   } finally {
@@ -615,7 +640,7 @@ async function resetCategories() {
     const next = await api.resetCategories();
     applyState(next);
     populateSettings();
-    showToast("Default categories restored.");
+    showToast("Default categories and 1-minute cadence restored.");
   } catch (error) {
     handleError(error);
   }
