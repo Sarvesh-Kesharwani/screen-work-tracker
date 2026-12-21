@@ -94,6 +94,7 @@ const elements = {
   saveSettingsButton: $("saveSettingsButton"),
   resetCategoriesButton: $("resetCategoriesButton"),
   captureIntervalSelect: $("captureIntervalSelect"),
+  idleThresholdSelect: $("idleThresholdSelect"),
   addCategoryButton: $("addCategoryButton"),
   categoryEditor: $("categoryEditor"),
   dialogApiOrb: $("dialogApiOrb"),
@@ -180,6 +181,7 @@ function renderStatus(now = Date.now()) {
   if (!appState) return;
   elements.titlebarStatus.classList.toggle("is-paused", !appState.tracking);
   elements.titlebarStatus.classList.toggle("is-busy", appState.busy);
+  elements.titlebarStatus.classList.toggle("is-afk", appState.tracking && appState.isAfk);
   elements.snapshotStage.classList.toggle("is-busy", appState.busy);
   elements.snapshotBusy.hidden = !appState.busy;
   elements.captureButton.disabled = appState.busy;
@@ -192,6 +194,8 @@ function renderStatus(now = Date.now()) {
     elements.statusText.textContent = "LIVE · JEV IS LOOKING";
   } else if (!appState.tracking) {
     elements.statusText.textContent = "PAUSED · NO CAPTURES";
+  } else if (appState.isAfk) {
+    elements.statusText.textContent = "AFK · WAITING FOR INPUT";
   } else if (appState.nextCaptureAt) {
     const seconds = Math.max(0, Math.ceil((appState.nextCaptureAt - now) / 1000));
     const minutesPart = Math.floor(seconds / 60);
@@ -308,7 +312,9 @@ function renderToday(todayEntries, now) {
   const cadence = appState.intervalMinutes || 1;
 
   elements.cadenceDescription.textContent =
-    cadence === 1 ? "One quiet frame each minute." : `One quiet frame every ${cadence} minutes.`;
+    cadence === 1
+      ? "One quiet frame each minute while you’re active."
+      : `One quiet frame every ${cadence} minutes while you’re active.`;
   elements.sampleWeightLabel.textContent =
     cadence === 1 ? "each frame = 1 minute" : `each new frame = ${cadence} minutes`;
 
@@ -529,6 +535,7 @@ function applyState(next) {
 function populateSettings() {
   settingsDraft = structuredClone(appState.settings.categories);
   elements.captureIntervalSelect.value = String(appState.settings.captureIntervalMinutes || 1);
+  elements.idleThresholdSelect.value = String(appState.settings.idleThresholdMinutes || 5);
   elements.dialogApiOrb.classList.toggle("is-missing", !appState.apiConfigured);
   elements.dialogApiTitle.textContent = appState.apiConfigured
     ? "TypeSafe connection ready"
@@ -624,10 +631,15 @@ async function saveSettings(event) {
   elements.saveSettingsButton.disabled = true;
   try {
     const captureIntervalMinutes = Number(elements.captureIntervalSelect.value);
-    const next = await api.saveSettings({ categories: cleaned, captureIntervalMinutes });
+    const idleThresholdMinutes = Number(elements.idleThresholdSelect.value);
+    const next = await api.saveSettings({
+      categories: cleaned,
+      captureIntervalMinutes,
+      idleThresholdMinutes,
+    });
     applyState(next);
     closeSettings();
-    showToast(`Saved. Next frame will be captured every ${captureIntervalMinutes} ${captureIntervalMinutes === 1 ? "minute" : "minutes"}.`);
+    showToast(`Saved. Every ${captureIntervalMinutes}m · AFK after ${idleThresholdMinutes}m idle.`);
   } catch (error) {
     handleError(error);
   } finally {
@@ -640,7 +652,7 @@ async function resetCategories() {
     const next = await api.resetCategories();
     applyState(next);
     populateSettings();
-    showToast("Default categories and 1-minute cadence restored.");
+    showToast("Default categories, 1-minute cadence, and 5-minute AFK rule restored.");
   } catch (error) {
     handleError(error);
   }

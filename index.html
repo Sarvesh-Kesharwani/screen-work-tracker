@@ -47,7 +47,7 @@
             <p class="eyebrow"><span></span> YOUR DAY, IN FOCUS</p>
             <h1>Where did today<br /><em>actually go?</em></h1>
             <p class="hero-description">
-              <span id="cadenceDescription">One quiet frame each minute.</span>
+              <span id="cadenceDescription">One quiet frame each minute while you’re active.</span>
               Jev names the work, Vantage keeps the pattern.
               <span class="privacy-inline">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.7 2.9 8.6 7 10 4.1-1.4 7-5.3 7-10V6l-7-3Z" /><path d="m9 12 2 2 4-4" /></svg>
@@ -280,6 +280,18 @@
               <option value="13">Every 13 minutes</option>
               <option value="14">Every 14 minutes</option>
               <option value="15">Every 15 minutes</option>
+            </select>
+          </label>
+          <label class="fixed-rule" for="idleThresholdSelect">
+            <span>AFK AFTER</span>
+            <select id="idleThresholdSelect" aria-label="Pause captures after inactivity">
+              <option value="1">1 minute idle</option>
+              <option value="2">2 minutes idle</option>
+              <option value="3">3 minutes idle</option>
+              <option value="5">5 minutes idle</option>
+              <option value="10">10 minutes idle</option>
+              <option value="15">15 minutes idle</option>
+              <option value="30">30 minutes idle</option>
             </select>
           </label>
         </div>

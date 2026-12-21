@@ -225,6 +225,17 @@ svg {
   box-shadow: 0 0 0 4px rgba(88, 217, 255, 0.09), 0 0 16px rgba(88, 217, 255, 0.55);
 }
 
+.titlebar-status.is-afk .pulse-dot {
+  background: var(--amber);
+  box-shadow: 0 0 0 4px rgba(255, 196, 92, 0.08), 0 0 14px rgba(255, 196, 92, 0.42);
+}
+
+.titlebar-status.is-afk .pulse-dot::after {
+  border-color: rgba(255, 196, 92, 0.35);
+  animation: none;
+  opacity: 0.55;
+}
+
 .titlebar-actions {
   display: flex;
   align-items: center;

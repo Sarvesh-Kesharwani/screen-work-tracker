@@ -1,10 +1,15 @@
-import { app, BrowserWindow, Menu, Tray, desktopCapturer, dialog, ipcMain, nativeImage, screen, shell } from "electron";
+import { app, BrowserWindow, Menu, Tray, desktopCapturer, dialog, ipcMain, nativeImage, powerMonitor, screen, shell } from "electron";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { choice, image, TypeSafeClient } from "@typesafe-ai/sdk";
+import {
+  AFK_RECHECK_MS,
+  normalizeAfkThresholdMinutes,
+  shouldSkipForAfk,
+} from "./src/activity.js";
 import {
   CLASSIFIER_VERSION,
   CLASSIFIER_INSTRUCTIONS,
@@ -37,6 +42,8 @@ let tracking = true;
 let busy = false;
 let captureTimer = null;
 let nextCaptureAt = null;
+let isAfk = false;
+let afkSince = null;
 let lastError = null;
 let history = [];
 let settings = structuredClone(DEFAULT_SETTINGS);
@@ -116,6 +123,7 @@ function normalizeSettings(candidate) {
         Math.max(MIN_CAPTURE_INTERVAL_MINUTES, Math.round(requestedInterval)),
       )
     : DEFAULT_CAPTURE_INTERVAL_MINUTES;
+  const idleThresholdMinutes = normalizeAfkThresholdMinutes(candidate?.idleThresholdMinutes);
   const used = new Set();
   const categories = [];
 
@@ -137,6 +145,7 @@ function normalizeSettings(candidate) {
 
   return {
     captureIntervalMinutes,
+    idleThresholdMinutes,
     categories: categories.length >= 2 ? categories : structuredClone(DEFAULT_CATEGORIES),
   };
 }
@@ -176,6 +185,10 @@ function publicState() {
     tracking,
     busy,
     nextCaptureAt,
+    isAfk,
+    afkSince,
+    idleSeconds: powerMonitor.getSystemIdleTime(),
+    idleThresholdMinutes: settings.idleThresholdMinutes,
     intervalMinutes: captureIntervalMinutes(),
     intervalSeconds: captureIntervalMs() / 1000,
     maxSnapshots: MAX_SNAPSHOTS,
@@ -268,6 +281,9 @@ function rebuildTrayMenu() {
         label: tracking ? "Pause tracking" : "Resume tracking",
         click: () => setTracking(!tracking),
       },
+      ...(tracking && isAfk
+        ? [{ label: "AFK — waiting for input", enabled: false }]
+        : []),
       {
         label: busy ? "Capturing…" : "Capture now",
         enabled: !busy,
@@ -302,7 +318,18 @@ function scheduleCapture(delay = captureIntervalMs()) {
     const scheduledFor = nextCaptureAt;
     captureTimer = null;
     nextCaptureAt = null;
-    if (tracking && !busy) await runCapture("scheduled");
+    if (tracking && !busy) {
+      const idleSeconds = powerMonitor.getSystemIdleTime();
+      if (shouldSkipForAfk(idleSeconds, settings.idleThresholdMinutes)) {
+        isAfk = true;
+        afkSince ??= Date.now() - idleSeconds * 1000;
+        scheduleCapture(AFK_RECHECK_MS);
+        return;
+      }
+      isAfk = false;
+      afkSince = null;
+      await runCapture("scheduled");
+    }
     if (tracking && !captureTimer) {
       const next = Math.max(
         (scheduledFor ?? Date.now()) + captureIntervalMs(),
@@ -316,6 +343,8 @@ function scheduleCapture(delay = captureIntervalMs()) {
 
 function setTracking(nextValue) {
   tracking = Boolean(nextValue);
+  isAfk = false;
+  afkSince = null;
   if (tracking) {
     scheduleCapture(FIRST_CAPTURE_DELAY_MS);
   } else {
@@ -447,6 +476,8 @@ async function pruneHistory() {
 
 async function runCapture(trigger) {
   if (busy) return false;
+  isAfk = false;
+  afkSince = null;
   busy = true;
   lastError = null;
   broadcastState();
@@ -538,6 +569,10 @@ async function exportCsv() {
     "input_tokens",
     "output_tokens",
     "model",
+    "rubric_version",
+    "interval_minutes",
+    "model_choice",
+    "decision_reason",
     "duration_ms",
     "trigger",
     "error",
@@ -552,6 +587,10 @@ async function exportCsv() {
       entry.inputTokens ?? "",
       entry.outputTokens ?? "",
       entry.model || "",
+      entry.rubricVersion ?? "",
+      entry.intervalMinutes ?? "",
+      entry.modelChoice || entry.category || "",
+      entry.decisionReason || "",
       entry.durationMs ?? "",
       entry.trigger || "",
       entry.error || "",

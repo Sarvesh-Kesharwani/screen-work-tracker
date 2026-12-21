@@ -20,6 +20,10 @@ process that keeps `TYPESAFE_API_KEY` away from page scripts.
 
 - Captures one screen frame every 1–15 minutes while tracking is active
   (default: every minute). Choose 2, 3, or another interval in Settings.
+- Uses Windows' system idle timer to detect AFK. After 5 minutes without
+  mouse/keyboard input by default, scheduled captures skip both the screenshot
+  and TypeSafe call. Vantage checks for return every 5 seconds and captures as
+  soon as activity resumes. The AFK threshold is configurable from 1–30 minutes.
 - Uses the display under the mouse cursor, resized to a TypeSafe-safe JPEG.
 - Sends the frame and category rubric to `jev-1.16.0` using TypeSafe's official
   JavaScript SDK and image input.
@@ -117,6 +121,9 @@ Runtime data lives outside the repository:
 - One JPEG is sent to TypeSafe Jev for each classified frame. That is the
   feature's core data flow; pause tracking whenever screen sharing is not
   appropriate.
+- AFK periods send nothing and create no snapshot or history row. They appear
+  only as gaps in the timeline. Input activity itself stays inside Windows'
+  idle-time API and is not uploaded.
 - The API key remains in the main process and is redacted from stored errors.
 - History is local, capped at 10,000 entries and 45 days.
 - Only the newest 60 local JPEG snapshots are retained. Older snapshots are
@@ -130,7 +137,7 @@ Runtime data lives outside the repository:
 ## Cost for 16 hours a day
 
 The Settings selector controls API call frequency and the live cost estimate.
-For 16 tracked hours:
+For 16 active tracked hours:
 
 | Cadence | Jev calls/day | Intro rate, through 31 Dec 2026 | Standard rate, from 1 Jan 2027 |
 | --- | ---: | ---: | ---: |
@@ -157,6 +164,9 @@ geometry, screen detail, and rubric edits, so treat a few percent of variance as
 normal. These figures cover TypeSafe API
 usage only; there is no hosting or database bill for this local app.
 
+AFK skipping makes these figures an upper bound for 16 active hours: skipped
+minutes make no Jev request and add no API cost.
+
 Pricing sources checked on 21 December 2026:
 
 - <https://docs.typesafe.ai/models>
@@ -169,7 +179,8 @@ npm run check
 npm test
 ```
 
-The unit tests cover per-frame cadence weights, 1/2/3-minute daily estimates,
+The unit tests cover AFK threshold normalization/gating, per-frame cadence
+weights, 1/2/3-minute daily estimates,
 exact-folder/tool criteria, outside-scope mapping and
 exclusion from tracked time, billable usage for ignored frames, local-day
 filtering, category totals, timeline gaps and dominance, duration formatting,
@@ -194,6 +205,7 @@ renderer.js          Dashboard rendering and interactions
 index.html           Semantic application layout
 styles.css           Responsive visual system and motion
 src/analytics.js     Pure day, timeline, category, and cost calculations
+src/activity.js      AFK threshold rules and idle gate
 src/taxonomy.js      Exact DSC folder rule, Jev criteria, outside-scope mapping
 tests/               Node test suite
 scripts/             Reproducible single-frame classifier probe
