@@ -1,0 +1,20 @@
+{
+  "name": "vantage-screen-work-tracker",
+  "version": "1.0.0",
+  "description": "A private, local-first screen work tracker powered by TypeSafe Jev.",
+  "type": "module",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "check": "node --check main.js && node --check preload.js && node --check renderer.js && node --check src/analytics.js"
+  },
+  "engines": {
+    "node": ">=22.15.0"
+  },
+  "dependencies": {
+    "@typesafe-ai/sdk": "0.7.0",
+    "electron": "45.8.2"
+  }
+}

@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#080b10" />
+    <title>Vantage — Screen Work Tracker</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="backdrop" aria-hidden="true">
+      <div class="backdrop-grid"></div>
+      <div class="orb orb-one"></div>
+      <div class="orb orb-two"></div>
+    </div>
+
+    <div class="app-frame">
+      <header class="titlebar">
+        <div class="brand-lockup" aria-label="Vantage home">
+          <img class="brand-mark" src="assets/logo.svg" alt="" />
+          <div class="brand-type">
+            <span class="brand-name">VANTAGE</span>
+            <span class="brand-sub">SCREEN WORK TRACKER</span>
+          </div>
+        </div>
+
+        <div class="titlebar-status" id="titlebarStatus">
+          <span class="pulse-dot" aria-hidden="true"></span>
+          <span id="statusText">LIVE · STARTING</span>
+        </div>
+
+        <div class="titlebar-actions">
+          <button class="icon-button" id="quietButton" type="button" title="Hide Vantage to tray" aria-label="Hide Vantage to tray">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="dashboard">
+        <section class="hero">
+          <div class="hero-copy">
+            <p class="eyebrow"><span></span> YOUR DAY, IN FOCUS</p>
+            <h1>Where did today<br /><em>actually go?</em></h1>
+            <p class="hero-description">
+              One quiet frame each minute. Jev names the work, Vantage keeps the pattern.
+              <span class="privacy-inline">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.7 2.9 8.6 7 10 4.1-1.4 7-5.3 7-10V6l-7-3Z" /><path d="m9 12 2 2 4-4" /></svg>
+                Processed by TypeSafe · history stays local
+              </span>
+            </p>
+
+            <div class="hero-actions">
+              <button class="primary-button" id="trackingButton" type="button">
+                <span class="button-icon" id="trackingButtonIcon" aria-hidden="true"></span>
+                <span id="trackingButtonLabel">Pause tracking</span>
+              </button>
+              <button class="secondary-button" id="captureButton" type="button">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.2l1-1.6h6.6l1 1.6h1.2A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5v-8Z" /><circle cx="12" cy="12.5" r="3.3" /></svg>
+                <span id="captureButtonLabel">Capture now</span>
+              </button>
+              <button class="ghost-square" id="settingsButton" type="button" aria-label="Open category settings" title="Categories & settings">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M10 14v6" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></svg>
+              </button>
+            </div>
+
+            <div class="api-warning" id="apiWarning" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 3.5 19h17L12 4Z" /><path d="M12 9v5M12 17.2v.1" /></svg>
+              <div>
+                <strong>TYPESAFE_API_KEY is missing</strong>
+                <span>Set it for your Windows user, then restart Vantage from the tray.</span>
+              </div>
+            </div>
+          </div>
+
+          <article class="latest-card" aria-labelledby="latestTitle">
+            <div class="corner-index">01</div>
+            <div class="latest-topline">
+              <div>
+                <span class="section-kicker">LATEST FRAME</span>
+                <h2 id="latestTitle">Waiting for the first look</h2>
+              </div>
+              <span class="frame-time" id="latestTime">—</span>
+            </div>
+
+            <div class="monitor">
+              <div class="monitor-bar">
+                <span class="monitor-light"></span>
+                <span class="monitor-light"></span>
+                <span class="monitor-light"></span>
+                <span class="monitor-label">DESKTOP / CURSOR DISPLAY</span>
+              </div>
+              <div class="snapshot-stage" id="snapshotStage">
+                <div class="snapshot-placeholder" id="snapshotPlaceholder">
+                  <div class="radar">
+                    <div class="radar-ring ring-a"></div>
+                    <div class="radar-ring ring-b"></div>
+                    <div class="radar-sweep"></div>
+                    <img src="assets/logo.svg" alt="" />
+                  </div>
+                  <span>Your next frame is lining up</span>
+                </div>
+                <img id="latestSnapshot" alt="Most recent captured desktop" hidden />
+                <div class="scanline" aria-hidden="true"></div>
+                <div class="snapshot-busy" id="snapshotBusy" hidden>
+                  <div class="aperture-loader"><i></i><i></i><i></i><i></i></div>
+                  <span>Jev is reading the room…</span>
+                </div>
+              </div>
+              <div class="monitor-footer">
+                <span id="latestModel">JEV-1.16.0</span>
+                <span id="latestUsage">— TOKENS</span>
+                <span id="latestLatency">— SEC</span>
+              </div>
+            </div>
+
+            <div class="verdict-area" id="verdictArea">
+              <div class="verdict-badge verdict-neutral" id="verdictBadge">
+                <span class="verdict-icon" id="verdictIcon"></span>
+                <div>
+                  <span class="verdict-overline">JEV’S READ</span>
+                  <strong id="verdictLabel">No frames yet</strong>
+                </div>
+              </div>
+              <div class="confidence-block">
+                <div class="confidence-head">
+                  <span>CONFIDENCE</span>
+                  <strong id="confidenceValue">—</strong>
+                </div>
+                <div class="confidence-track"><span id="confidenceFill"></span></div>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <section class="today-section" aria-labelledby="todayHeading">
+          <div class="today-heading">
+            <div>
+              <p class="section-kicker">TODAY · <span id="todayDate">—</span></p>
+              <h2 id="todayHeading">Your working rhythm</h2>
+            </div>
+            <div class="tracked-total">
+              <span>CLASSIFIED TODAY</span>
+              <strong id="trackedTotal">0m</strong>
+              <small>one frame = one minute</small>
+            </div>
+          </div>
+
+          <div class="stat-grid" id="statGrid"></div>
+        </section>
+
+        <section class="insights-grid">
+          <article class="panel rhythm-panel">
+            <div class="panel-heading">
+              <div>
+                <span class="section-kicker">24-HOUR STRIP</span>
+                <h2>Day at a glance</h2>
+              </div>
+              <div class="rhythm-legend" id="rhythmLegend"></div>
+            </div>
+            <div class="timeline-wrap">
+              <div class="timeline" id="timeline" aria-label="Today's category timeline"></div>
+              <div class="timeline-axis" id="timelineAxis"></div>
+            </div>
+            <div class="rhythm-foot">
+              <span><i class="legend-dot gap"></i> Gaps mean paused or unclassified</span>
+              <span id="timelineInsight">The story starts with your first frame.</span>
+            </div>
+          </article>
+
+          <article class="panel split-panel">
+            <div class="panel-heading">
+              <div>
+                <span class="section-kicker">SHARE OF ATTENTION</span>
+                <h2>Today’s mix</h2>
+              </div>
+              <span class="mini-chip" id="sampleCountChip">0 FRAMES</span>
+            </div>
+            <div class="donut-layout">
+              <div class="donut" id="donut">
+                <div class="donut-hole">
+                  <strong id="donutTotal">0m</strong>
+                  <span>TRACKED</span>
+                </div>
+              </div>
+              <div class="donut-list" id="donutList"></div>
+            </div>
+          </article>
+
+          <article class="panel captures-panel">
+            <div class="panel-heading">
+              <div>
+                <span class="section-kicker">RECENT SIGNALS</span>
+                <h2>Latest captures</h2>
+              </div>
+              <button class="text-button" id="exportButton" type="button">
+                Export CSV
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M8 11l4 4 4-4M5 19h14" /></svg>
+              </button>
+            </div>
+            <div class="capture-list" id="captureList"></div>
+          </article>
+
+          <article class="panel cost-panel">
+            <div class="cost-orbit" aria-hidden="true">
+              <div></div><div></div><div></div>
+              <img src="assets/logo.svg" alt="" />
+            </div>
+            <p class="section-kicker">TYPESAFE RUN RATE</p>
+            <h2>Pennies for perspective.</h2>
+            <p class="cost-copy">Estimated for <strong>16 hours daily</strong> at 960 Jev image calls per day.</p>
+
+            <div class="cost-price">
+              <span>₹</span>
+              <strong id="dailyCostInr">—</strong>
+              <small>/ day</small>
+            </div>
+            <p class="cost-sub" id="dailyCostUsd">—</p>
+
+            <div class="cost-details">
+              <div><span>Current rate</span><strong id="tokenRate">—</strong></div>
+              <div><span>Measured frame</span><strong id="averageTokens">—</strong></div>
+              <div><span>USD → INR</span><strong id="fxRate">—</strong></div>
+            </div>
+            <p class="cost-note" id="pricingNote">Waiting for one live TypeSafe usage sample.</p>
+          </article>
+        </section>
+
+        <footer class="app-footer">
+          <span>VANTAGE v<span id="appVersion">1.0.0</span></span>
+          <span class="footer-dot">•</span>
+          <span>Local-first history · Last <span id="snapshotLimit">60</span> frames retained</span>
+          <span class="footer-dot">•</span>
+          <span>Powered by TypeSafe Jev</span>
+        </footer>
+      </main>
+    </div>
+
+    <dialog class="settings-dialog" id="settingsDialog">
+      <form method="dialog" id="settingsForm">
+        <header class="dialog-head">
+          <div>
+            <p class="section-kicker">TRACKER CONFIG</p>
+            <h2>What should Jev look for?</h2>
+            <p>Name the categories and describe the visible evidence for each one. Changes apply to the next capture.</p>
+          </div>
+          <button class="dialog-close" type="button" id="dialogCloseButton" aria-label="Close settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+          </button>
+        </header>
+
+        <div class="dialog-status-row">
+          <div class="api-status-card">
+            <span class="status-orb" id="dialogApiOrb"></span>
+            <div>
+              <strong id="dialogApiTitle">TypeSafe connection ready</strong>
+              <span id="dialogApiSubtitle">Key comes from TYPESAFE_API_KEY · never stored in this repo</span>
+            </div>
+          </div>
+          <div class="fixed-rule">
+            <span>CADENCE</span>
+            <strong>Every 60 sec</strong>
+          </div>
+        </div>
+
+        <div class="category-editor-head">
+          <span>CATEGORY</span>
+          <span>DESCRIPTION SENT TO JEV</span>
+        </div>
+        <div class="category-editor" id="categoryEditor"></div>
+        <button class="add-category-button" id="addCategoryButton" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          Add category
+        </button>
+
+        <div class="data-tools">
+          <div>
+            <strong>Local data</strong>
+            <span id="dialogDataPath">—</span>
+          </div>
+          <div class="data-tool-actions">
+            <button class="quiet-button" id="openDataButton" type="button">Open folder</button>
+            <button class="danger-quiet-button" id="clearHistoryButton" type="button">Clear history</button>
+          </div>
+        </div>
+
+        <footer class="dialog-footer">
+          <button class="quiet-button" id="resetCategoriesButton" type="button">Restore defaults</button>
+          <div>
+            <button class="quiet-button" id="cancelSettingsButton" type="button">Cancel</button>
+            <button class="primary-button compact" id="saveSettingsButton" type="submit">Save categories</button>
+          </div>
+        </footer>
+      </form>
+    </dialog>
+
+    <div class="toast-region" id="toastRegion" aria-live="polite"></div>
+    <script type="module" src="renderer.js"></script>
+  </body>
+</html>

@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">Vantage logo</title>
+  <desc id="desc">A luminous eye-shaped aperture with a clock hand, framed by orbit marks.</desc>
+  <defs>
+    <linearGradient id="bg" x1="54" y1="34" x2="458" y2="478" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#18200f"/>
+      <stop offset=".48" stop-color="#0a0f0d"/>
+      <stop offset="1" stop-color="#081318"/>
+    </linearGradient>
+    <linearGradient id="eye" x1="105" y1="186" x2="407" y2="326" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#E7FF72"/>
+      <stop offset=".48" stop-color="#8AF6CF"/>
+      <stop offset="1" stop-color="#55D9FF"/>
+    </linearGradient>
+    <radialGradient id="iris" cx="0" cy="0" r="1" gradientTransform="translate(256 256) rotate(90) scale(92)">
+      <stop stop-color="#F8FFD9"/>
+      <stop offset=".3" stop-color="#D9FF5C"/>
+      <stop offset=".72" stop-color="#27BFA0"/>
+      <stop offset="1" stop-color="#0A4D50"/>
+    </radialGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="13" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect x="12" y="12" width="488" height="488" rx="126" fill="url(#bg)"/>
+  <path d="M54 256c52-92 121-138 202-138s150 46 202 138c-52 92-121 138-202 138S106 348 54 256Z" fill="none" stroke="#D9FF5C" stroke-opacity=".16" stroke-width="15" stroke-linecap="round"/>
+  <path d="M93 256c42-68 97-102 163-102s121 34 163 102c-42 68-97 102-163 102S135 324 93 256Z" fill="#0B1717" stroke="url(#eye)" stroke-width="16" stroke-linejoin="round"/>
+  <circle cx="256" cy="256" r="79" fill="url(#iris)"/>
+  <circle cx="256" cy="256" r="53" fill="#071315"/>
+  <circle cx="259" cy="253" r="18" fill="#E9FF9B" filter="url(#glow)"/>
+  <path d="M256 256V190M256 256l46 28" fill="none" stroke="#F7FFE3" stroke-width="12" stroke-linecap="round"/>
+  <g stroke="url(#eye)" stroke-width="11" stroke-linecap="round">
+    <path d="M70 145l26 15M442 145l-26 15"/>
+    <path d="M70 367l26-15M442 367l-26-15"/>
+  </g>
+  <circle cx="400" cy="112" r="13" fill="#FF7966"/>
+  <circle cx="400" cy="112" r="29" fill="none" stroke="#FF7966" stroke-opacity=".3" stroke-width="5"/>
+</svg>
