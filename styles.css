@@ -1399,6 +1399,7 @@ svg {
   font-family: var(--mono);
   font-size: 8.5px;
   text-align: center;
+  white-space: nowrap;
 }
 
 .capture-row.is-error .capture-thumb {

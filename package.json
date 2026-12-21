@@ -1,6 +1,6 @@
 {
   "name": "vantage-screen-work-tracker",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A private, local-first screen work tracker powered by TypeSafe Jev.",
   "type": "module",
   "main": "main.js",
@@ -8,7 +8,7 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test",
-    "check": "node --check main.js && node --check preload.js && node --check renderer.js && node --check src/analytics.js"
+    "check": "node --check main.js && node --check preload.js && node --check renderer.js && node --check src/analytics.js && node --check src/taxonomy.js && node --check scripts/probe-classifier.mjs"
   },
   "engines": {
     "node": ">=22.15.0"

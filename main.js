@@ -5,6 +5,18 @@ import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promise
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { choice, image, TypeSafeClient } from "@typesafe-ai/sdk";
+import {
+  CLASSIFIER_VERSION,
+  CLASSIFIER_INSTRUCTIONS,
+  DEFAULT_CATEGORIES,
+  DEFAULT_SETTINGS,
+  DSC_PROJECT_DESCRIPTION,
+  LEGACY_DSC_DESCRIPTION,
+  MIN_DSC_CONFIDENCE,
+  OUTSIDE_SCOPE_ID,
+  buildClassifierCriteria,
+  interpretCategoryChoice,
+} from "./src/taxonomy.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const APP_NAME = "Vantage";
@@ -15,34 +27,6 @@ const MAX_HISTORY = 10_000;
 const MAX_SNAPSHOTS = 60;
 const MAX_IMAGE_SIDE = 1536;
 const MIN_IMAGE_SIDE = 280;
-
-const DEFAULT_CATEGORIES = [
-  {
-    id: "dsc-project",
-    label: "DSC Project",
-    description:
-      "Active work on the user's DSC project: an IDE or code editor with project files, terminals, coding agents, project documentation, architecture or design work, research, debugging, testing, deployment, or dashboards that clearly support building the DSC project.",
-  },
-  {
-    id: "timepass",
-    label: "Timepass",
-    description:
-      "Leisure, entertainment, or distraction: movies, YouTube, Instagram, reels or shorts, social feeds, games, casual browsing or scrolling, personal chat, and consumer media. Treat YouTube and social feeds as timepass unless the visible screen clearly shows that exact content embedded inside active DSC project work.",
-  },
-  {
-    id: "wiki-watch",
-    label: "Wiki Watch",
-    description:
-      "Active use of the local wiki-watch web app: the lowercase 'wiki-watch' title or green Subject Watch logo, V1/V2/V3 watch navigation, subject and folder selectors, chapter or subject lists, or its video player and study interface. In compact V2/V3 mode the logo may be hidden, so recognize the player controls, subject picker, and watch layout.",
-  },
-];
-
-const DEFAULT_SETTINGS = {
-  categories: DEFAULT_CATEGORIES,
-};
-
-const CLASSIFIER_INSTRUCTIONS =
-  "Decide which one category describes what the person was actively doing at the instant of this desktop screenshot. Focus on the foreground active window first, then any supporting visible windows. Ignore the Vantage tracker window if it appears. When work and leisure are both visible, classify the active foreground task. Apply the category definitions literally; do not guess identity or protected traits.";
 
 let mainWindow = null;
 let tray = null;
@@ -125,7 +109,10 @@ function normalizeSettings(candidate) {
     let id = slugify(raw?.id || label);
     if (!id) id = `category-${index + 1}`;
     while (used.has(id)) id = `${id.slice(0, 31)}-${categories.length + 1}`;
-    const description = clampText(raw?.description, 700);
+    let description = clampText(raw?.description, 700);
+    if (id === "dsc-project" && description === LEGACY_DSC_DESCRIPTION) {
+      description = DSC_PROJECT_DESCRIPTION;
+    }
     if (!description) continue;
     used.add(id);
     categories.push({ id, label, description });
@@ -141,6 +128,23 @@ function normalizeHistory(candidate) {
   return candidate
     .filter((entry) => entry && typeof entry.id === "string" && typeof entry.capturedAt === "string")
     .filter((entry) => !Number.isNaN(new Date(entry.capturedAt).getTime()))
+    .map((entry) => {
+      if (
+        entry.status === "ok" &&
+        entry.rubricVersion >= CLASSIFIER_VERSION &&
+        entry.category === "dsc-project" &&
+        (Number(entry.confidence) || 0) < MIN_DSC_CONFIDENCE
+      ) {
+        return {
+          ...entry,
+          status: "ignored",
+          category: OUTSIDE_SCOPE_ID,
+          modelChoice: entry.modelChoice || "dsc-project",
+          decisionReason: "low-confidence-dsc",
+        };
+      }
+      return entry;
+    })
     .sort((a, b) => new Date(b.capturedAt) - new Date(a.capturedAt))
     .slice(0, MAX_HISTORY);
 }
@@ -357,9 +361,7 @@ async function classifyScreenshot(jpegBuffer) {
     timeout: 45_000,
     defaultHeaders: { "TypeSafe-Danger-Zone-Images": "true" },
   });
-  const criteria = Object.fromEntries(
-    settings.categories.map((category) => [category.id, category.description]),
-  );
+  const criteria = buildClassifierCriteria(settings.categories);
   return client.systemOne({
     model: MODEL,
     state: {
@@ -397,7 +399,9 @@ function snapshotFilename(capturedAt, id) {
 }
 
 async function pruneSnapshots() {
-  const imageEntries = history.filter((entry) => entry.status === "ok" && entry.imageFile);
+  const imageEntries = history.filter(
+    (entry) => (entry.status === "ok" || entry.status === "ignored") && entry.imageFile,
+  );
   const keep = new Set(imageEntries.slice(0, MAX_SNAPSHOTS).map((entry) => entry.imageFile));
   for (const entry of imageEntries.slice(MAX_SNAPSHOTS)) delete entry.imageFile;
   try {
@@ -438,7 +442,9 @@ async function runCapture(trigger) {
     const response = await classifyScreenshot(jpeg);
     const answer = response?.answers?.category;
     if (!answer || answer.type !== "choice") throw new Error("TypeSafe returned no category choice.");
-    if (!settings.categories.some((category) => category.id === answer.choice)) {
+    const confidence = Number(answer.confidence) || 0;
+    const interpretation = interpretCategoryChoice(answer.choice, settings.categories, confidence);
+    if (!interpretation) {
       throw new Error(`TypeSafe returned an unknown category: ${answer.choice}`);
     }
 
@@ -447,11 +453,14 @@ async function runCapture(trigger) {
     const entry = {
       id,
       capturedAt,
-      status: "ok",
-      category: answer.choice,
-      confidence: Number(answer.confidence) || 0,
+      status: interpretation.status,
+      category: interpretation.category,
+      modelChoice: answer.choice,
+      decisionReason: interpretation.reason || null,
+      confidence,
       probabilities: answer.probabilities || {},
       model: response.model || MODEL,
+      rubricVersion: CLASSIFIER_VERSION,
       inputTokens: Number(response.usage?.input_tokens) || 0,
       outputTokens: Number(response.usage?.output_tokens) || 0,
       durationMs: Date.now() - startedAt,
@@ -593,9 +602,6 @@ async function bootstrap() {
   settings = normalizeSettings(await readJson(paths.settingsFile, DEFAULT_SETTINGS));
   history = normalizeHistory(await readJson(paths.historyFile, []));
   await pruneHistory();
-  for (const entry of history) {
-    if (entry.status === "ok" && !entry.imageFile) continue;
-  }
   await writeJson(paths.settingsFile, settings);
   await pruneSnapshots();
   await writeJson(paths.historyFile, history);

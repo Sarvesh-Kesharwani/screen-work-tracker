@@ -7,7 +7,9 @@
 Vantage is a local-first desktop dashboard built with JavaScript, HTML, and CSS.
 Every minute it captures the display under the mouse pointer, sends that JPEG to
 [TypeSafe Jev](https://docs.typesafe.ai/models), and records whether the screen
-shows the **DSC Project**, **Timepass**, or **Wiki Watch**.
+shows the **DSC Project**, **Timepass**, or **Wiki Watch**. Activity that does
+not fit any of those is recorded as **Outside tracked scope** and is not added
+to any category total.
 
 The renderer is plain HTML/CSS/JS. Electron is the thin JavaScript runtime that
 provides capabilities a sandboxed web page cannot safely provide on its own:
@@ -35,12 +37,25 @@ process that keeps `TYPESAFE_API_KEY` away from page scripts.
 
 | Category | Visible meaning |
 | --- | --- |
-| `dsc-project` | Active DSC project work: editor/IDE, terminal, coding agents, project docs, research, debugging, testing, deployment, or project dashboards. |
-| `timepass` | Movies, YouTube, Instagram, reels, social feeds, games, casual browsing, personal chat, or other leisure. |
+| `dsc-project` | Work that adds to or directly advances `D:\2. Projects\1. wiki-explorer\31. projects\stage2 - asbtractTheory - vtnqas` or one of its child folders. **VS Code:** Explorer/breadcrumb/title shows that tree while folders, files, code, or notes are created or edited. **Codex:** the active task, prompt, diff, file paths, or output is specifically about that folder or one of its child projects/topics. **Chrome:** a ChatGPT thread or Google search/page is specifically serving that folder or a child project. |
+| `timepass` | Movies, YouTube, Instagram, reels, social feeds, games, casual browsing, personal chat, or other leisure. It is not a catch-all for unrelated work. |
 | `wiki-watch` | The local `wiki-watch` experience: green Subject Watch logo, V1/V2/V3 watch navigation, subject/folder selectors, chapter lists, and video-study player. |
 
-These are starting definitions, not permanent rules. Open the sliders button or
-press `Ctrl+,` to change the taxonomy and the exact evidence Jev should use.
+An internal `outside-tracked-scope` option follows TypeSafe's recommended
+no-match pattern. Other repositories, generic Codex tasks, unrelated ChatGPT or
+Google sessions, settings, and ambiguous frames land there. They use API tokens
+and remain visible in Recent captures as **NOT COUNTED**, but add zero minutes
+to DSC, Timepass, Wiki Watch, or the day's tracked total.
+
+Code owns one additional guard: if Jev selects DSC with confidence below
+**0.65**, Vantage records the frame as `low-confidence-dsc` and does not count
+it. This caught a real Alt-Tab frame that the visual model scored only 0.35.
+Frames produced by the older generic rubric remain in history as **LEGACY · NOT
+COUNTED** and are excluded from today's totals and the current cost average.
+
+Open the sliders button or press `Ctrl+,` to edit the visible categories and
+their Jev definitions. The exact-folder rubric is also migrated automatically
+for existing local settings that still contain the original generic DSC text.
 
 ## Run
 
@@ -117,12 +132,12 @@ At one frame per minute:
 16 hours × 60 minutes = 960 Jev calls/day
 ```
 
-Four live frames from this PC measured 4,507, 4,508, 4,503, and 4,504 total
-input tokens: an average of **4,505.5 tokens/frame**. Using a representative
-**4,506-token** frame as the estimate:
+The revised structured rubric adds tool-specific evidence and the outside-scope
+option. Three live frames under this rubric measured 5,184, 5,184, and 5,187
+input tokens: an average of **5,185 tokens/frame**. Using that live average:
 
 ```text
-960 × 4,506 ≈ 4,325,760 input tokens/day
+960 × 5,185 = 4,977,600 input tokens/day
 ```
 
 At the current TypeSafe Jev 1.16 introductory rate of **$0.021 per million
@@ -130,13 +145,14 @@ input tokens** (through 31 December 2026 UTC), with output tokens free:
 
 | Basis | USD/day | INR/day at ₹92.585127/USD |
 | --- | ---: | ---: |
-| Live measured, introductory rate | $0.0909 | **₹8.41** |
-| Same usage, standard rate from 1 Jan 2027 | $0.1817 | **₹16.82** |
+| Live measured, introductory rate | $0.1045 | **₹9.68** |
+| Same usage, standard rate from 1 Jan 2027 | $0.2091 | **₹19.36** |
 
 The app displays the rate that is effective for the current date and updates its
-estimate from every successful live `usage.input_tokens` reading. Token counts
-can move slightly with display geometry, screen detail, and prompt/rubric edits,
-so treat a few percent of variance as normal. These figures cover TypeSafe API
+estimate from every current-rubric `usage.input_tokens` reading; superseded
+rubric samples are ignored for this average. Token counts can move with display
+geometry, screen detail, and rubric edits, so treat a few percent of variance as
+normal. These figures cover TypeSafe API
 usage only; there is no hosting or database bill for this local app.
 
 Pricing sources checked on 21 December 2026:
@@ -151,9 +167,20 @@ npm run check
 npm test
 ```
 
-The unit tests cover local-day filtering, category totals, timeline gaps and
-dominance, duration formatting, measured usage aggregation, conic chart data,
-the introductory/standard pricing boundary, and the 960-call daily estimate.
+The unit tests cover exact-folder/tool criteria, outside-scope mapping and
+exclusion from tracked time, billable usage for ignored frames, local-day
+filtering, category totals, timeline gaps and dominance, duration formatting,
+measured usage aggregation, conic chart data, the introductory/standard pricing
+boundary, and the 960-call daily estimate.
+
+To inspect Jev's live decision for one prepared PNG/JPEG without changing local
+history:
+
+```powershell
+node scripts/probe-classifier.mjs 'C:\path\to\prepared-frame.jpg'
+```
+
+The image must be within TypeSafe's 280–1568 px per-side input limits.
 
 ## Project map
 
@@ -164,7 +191,9 @@ renderer.js          Dashboard rendering and interactions
 index.html           Semantic application layout
 styles.css           Responsive visual system and motion
 src/analytics.js     Pure day, timeline, category, and cost calculations
+src/taxonomy.js      Exact DSC folder rule, Jev criteria, outside-scope mapping
 tests/               Node test suite
+scripts/             Reproducible single-frame classifier probe
 assets/              Hand-built SVG mark and generated PNG app icon
 Track.cmd            No-console Windows launcher
 ```

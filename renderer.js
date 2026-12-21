@@ -2,7 +2,6 @@ import {
   PRICING,
   buildDayTimeline,
   categoryShare,
-  costForTokens,
   createConicGradient,
   effectiveUsdRate,
   entriesForLocalDay,
@@ -12,6 +11,7 @@ import {
   summarizeEntries,
   totalUsage,
 } from "./src/analytics.js";
+import { CLASSIFIER_VERSION, DEFAULT_CATEGORIES, OUTSIDE_SCOPE_ID } from "./src/taxonomy.js";
 
 const api = window.vantage;
 const PALETTE = [
@@ -27,27 +27,6 @@ const PALETTE = [
   "#c6e66f",
   "#72e4da",
   "#e3a6ff",
-];
-
-const DEFAULT_CATEGORIES = [
-  {
-    id: "dsc-project",
-    label: "DSC Project",
-    description:
-      "Active work on the user's DSC project: an IDE or code editor with project files, terminals, coding agents, project documentation, architecture or design work, research, debugging, testing, deployment, or dashboards that clearly support building the DSC project.",
-  },
-  {
-    id: "timepass",
-    label: "Timepass",
-    description:
-      "Leisure, entertainment, or distraction: movies, YouTube, Instagram, reels or shorts, social feeds, games, casual browsing or scrolling, personal chat, and consumer media. Treat YouTube and social feeds as timepass unless the visible screen clearly shows that exact content embedded inside active DSC project work.",
-  },
-  {
-    id: "wiki-watch",
-    label: "Wiki Watch",
-    description:
-      "Active use of the local wiki-watch web app: the lowercase 'wiki-watch' title or green Subject Watch logo, V1/V2/V3 watch navigation, subject and folder selectors, chapter or subject lists, or its video player and study interface. In compact V2/V3 mode the logo may be hidden, so recognize the player controls, subject picker, and watch layout.",
-  },
 ];
 
 const ICONS = {
@@ -231,17 +210,26 @@ async function renderLatest(entries, now) {
   const { categories } = categoryConfig();
   const category = categories.find((candidate) => candidate.id === entry?.category);
   const categoryIndex = categories.findIndex((candidate) => candidate.id === entry?.category);
-  const color = category ? paletteColor(category.id) : "#73808b";
+  const stale = entry?.status === "ok" && (Number(entry?.rubricVersion) || 0) < CLASSIFIER_VERSION;
+  const ignored =
+    (entry?.status === "ignored" && entry?.category === OUTSIDE_SCOPE_ID) || stale;
+  const classified = (entry?.status === "ok" && category) || ignored;
+  const displayLabel = stale ? "Old DSC rule" : ignored ? "Outside tracked scope" : category?.label;
+  const color = ignored ? "#81909b" : category ? paletteColor(category.id) : "#73808b";
 
-  if (entry?.status === "ok" && category) {
-    elements.latestTitle.textContent = `${category.label} in focus`;
+  if (classified) {
+    elements.latestTitle.textContent = stale
+      ? "Legacy frame — not counted"
+      : ignored
+        ? "Outside tracked work"
+        : `${displayLabel} in focus`;
     elements.latestTime.textContent = formatFrameDate(entry.capturedAt);
     elements.latestModel.textContent = String(entry.model || appState.model).toUpperCase();
     elements.latestUsage.textContent = `${compactNumber(entry.inputTokens)} TOKENS`;
     elements.latestLatency.textContent = `${((entry.durationMs || 0) / 1000).toFixed(1)} SEC`;
-    elements.verdictIcon.innerHTML = iconFor(category, categoryIndex);
+    elements.verdictIcon.innerHTML = ignored ? ICONS.diamond : iconFor(category, categoryIndex);
     elements.verdictIcon.style.background = color;
-    elements.verdictLabel.textContent = category.label;
+    elements.verdictLabel.textContent = ignored ? "Not counted" : displayLabel;
     elements.confidenceValue.textContent = `${Math.round((entry.confidence || 0) * 100)}%`;
     elements.confidenceFill.style.width = `${Math.max(0, Math.min(100, (entry.confidence || 0) * 100))}%`;
     elements.confidenceFill.style.background = `linear-gradient(90deg, ${color}, var(--mint))`;
@@ -307,7 +295,7 @@ async function renderLatest(entries, now) {
 function renderToday(todayEntries, now) {
   const { categories, palette } = categoryConfig();
   const ids = categories.map((category) => category.id);
-  const summary = summarizeEntries(todayEntries, ids);
+  const summary = summarizeEntries(todayEntries, ids, 1, CLASSIFIER_VERSION);
   const total = summary.trackedMinutes;
 
   elements.todayDate.textContent = new Date(now)
@@ -340,7 +328,7 @@ function renderToday(todayEntries, now) {
 }
 
 function renderTimeline(todayEntries, now, summary, categories, palette) {
-  const slices = buildDayTimeline(appState.entries, new Date(now), 48);
+  const slices = buildDayTimeline(appState.entries, new Date(now), 48, 1, CLASSIFIER_VERSION);
   const currentSlice = Math.min(47, Math.floor(((now - startOfLocalDay(now)) / 86_400_000) * 48));
   const categoryMap = Object.fromEntries(categories.map((category) => [category.id, category]));
 
@@ -412,18 +400,34 @@ function renderCaptureList(entries) {
   const categoryMap = Object.fromEntries(categories.map((category) => [category.id, category]));
   elements.captureList.innerHTML = recent
     .map((entry) => {
-      const ok = entry.status === "ok";
+      const stale = entry.status === "ok" && (Number(entry.rubricVersion) || 0) < CLASSIFIER_VERSION;
+      const counted = entry.status === "ok" && !stale;
+      const ignored = entry.status === "ignored" || stale;
+      const classified = entry.status === "ok" || entry.status === "ignored";
+      const failed = entry.status === "error";
       const category = categoryMap[entry.category];
-      const label = ok ? category?.label || entry.category : "Capture failed";
-      const color = ok ? paletteColor(entry.category) : "#ff6b6b";
-      const detail = ok
+      const label = counted
+        ? category?.label || entry.category
+        : stale
+          ? "Old classifier rule"
+        : ignored
+          ? "Outside tracked scope"
+          : "Capture failed";
+      const color = counted ? paletteColor(entry.category) : ignored ? "#81909b" : "#ff6b6b";
+      const detail = classified
         ? `${compactNumber(entry.inputTokens)} tokens · ${(entry.durationMs / 1000).toFixed(1)}s · ${entry.trigger === "manual" ? "Manual" : "Scheduled"}`
         : entry.error || "Unknown capture error";
-      const badge = ok ? `${Math.round((entry.confidence || 0) * 100)}% sure` : "ERROR";
+      const badge = counted
+        ? `${Math.round((entry.confidence || 0) * 100)}% sure`
+        : stale
+          ? "LEGACY · NOT COUNTED"
+        : ignored
+          ? "NOT COUNTED"
+          : "ERROR";
       return `
-        <div class="capture-row${ok ? "" : " is-error"}" style="--row-color:${color}">
+        <div class="capture-row${failed ? " is-error" : ""}${ignored ? " is-ignored" : ""}" style="--row-color:${color}">
           <div class="capture-thumb">
-            ${ok ? `<img alt="" hidden />` : ""}
+            ${classified ? `<img data-entry-id="${escapeHtml(entry.id)}" alt="" hidden />` : ""}
             <span></span>
           </div>
           <div class="capture-main">
@@ -437,9 +441,7 @@ function renderCaptureList(entries) {
     .join("");
 
   const imageElements = elements.captureList.querySelectorAll(".capture-row .capture-thumb img");
-  recent.forEach((entry, index) => {
-    if (entry.status === "ok" && imageElements[index]) thumbnailRefs.set(entry.id, imageElements[index]);
-  });
+  for (const image of imageElements) thumbnailRefs.set(image.dataset.entryId, image);
   for (const [id, image] of thumbnailRefs) {
     const entry = recent.find((candidate) => candidate.id === id);
     getSnapshot(entry)
@@ -453,7 +455,7 @@ function renderCaptureList(entries) {
 }
 
 function renderCost(entries, now) {
-  const usage = totalUsage(entries);
+  const usage = totalUsage(entries, CLASSIFIER_VERSION);
   const rate = effectiveUsdRate(new Date(now));
 
   elements.tokenRate.textContent = `$${rate.toFixed(3)} / M`;
@@ -485,7 +487,7 @@ function renderCost(entries, now) {
 
 function renderAll(now = Date.now()) {
   if (!appState) return;
-  const todayEntries = entriesForLocalDay(appState.entries, new Date(now));
+  const todayEntries = entriesForLocalDay(appState.entries, new Date(now), CLASSIFIER_VERSION);
   elements.apiWarning.hidden = appState.apiConfigured;
   elements.appVersion.textContent = appState.version;
   elements.snapshotLimit.textContent = appState.maxSnapshots;

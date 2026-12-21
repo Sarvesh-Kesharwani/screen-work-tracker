@@ -23,24 +23,41 @@ export function isSameLocalDay(a, b) {
   return startOfLocalDay(a) === startOfLocalDay(b);
 }
 
-export function successfulEntries(entries) {
-  return entries.filter((entry) => entry && entry.status === "ok");
+export function successfulEntries(entries, minimumRubricVersion = 0) {
+  return entries.filter(
+    (entry) =>
+      entry &&
+      entry.status === "ok" &&
+      (Number(entry.rubricVersion) || 0) >= minimumRubricVersion,
+  );
 }
 
-export function entriesForLocalDay(entries, now = new Date()) {
+export function billableEntries(entries) {
+  return entries.filter(
+    (entry) => entry && (entry.status === "ok" || entry.status === "ignored"),
+  );
+}
+
+export function entriesForLocalDay(entries, now = new Date(), minimumRubricVersion = 0) {
   const dayStart = startOfLocalDay(now);
   const dayEnd = endOfLocalDay(now);
-  return successfulEntries(entries).filter((entry) => {
+  return successfulEntries(entries, minimumRubricVersion).filter((entry) => {
     const timestamp = new Date(entry.capturedAt).getTime();
     return timestamp >= dayStart && timestamp < dayEnd;
   });
 }
 
-export function summarizeEntries(entries, categoryIds = [], minutesPerSample = 1) {
+export function summarizeEntries(
+  entries,
+  categoryIds = [],
+  minutesPerSample = 1,
+  minimumRubricVersion = 0,
+) {
   const categories = Object.fromEntries(categoryIds.map((id) => [id, 0]));
   let trackedMinutes = 0;
 
-  for (const entry of successfulEntries(entries)) {
+  const counted = successfulEntries(entries, minimumRubricVersion);
+  for (const entry of counted) {
     if (!(entry.category in categories)) categories[entry.category] = 0;
     categories[entry.category] += minutesPerSample;
     trackedMinutes += minutesPerSample;
@@ -48,7 +65,7 @@ export function summarizeEntries(entries, categoryIds = [], minutesPerSample = 1
 
   return {
     trackedMinutes,
-    samples: successfulEntries(entries).length,
+    samples: counted.length,
     categories,
   };
 }
@@ -57,13 +74,19 @@ export function summarizeEntries(entries, categoryIds = [], minutesPerSample = 1
  * Splits the local day into equal slices and chooses the dominant category in each
  * slice. Empty slices remain null so pauses and API failures look like gaps.
  */
-export function buildDayTimeline(entries, now = new Date(), slices = 48, minutesPerSample = 1) {
+export function buildDayTimeline(
+  entries,
+  now = new Date(),
+  slices = 48,
+  minutesPerSample = 1,
+  minimumRubricVersion = 0,
+) {
   const start = startOfLocalDay(now);
   const span = 24 * 60 * 60 * 1000;
   const sliceMs = span / slices;
   const buckets = Array.from({ length: slices }, () => new Map());
 
-  for (const entry of entriesForLocalDay(entries, now)) {
+  for (const entry of entriesForLocalDay(entries, now, minimumRubricVersion)) {
     const timestamp = new Date(entry.capturedAt).getTime();
     const index = Math.min(slices - 1, Math.max(0, Math.floor(((timestamp - start) / span) * slices)));
     const bucket = buckets[index];
@@ -113,13 +136,15 @@ export function costForTokens(tokens, now = new Date(), usdToInr = PRICING.usdTo
   return { usd, inr: usd * usdToInr };
 }
 
-export function totalUsage(entries) {
-  const ok = successfulEntries(entries);
-  const inputTokens = ok.reduce((sum, entry) => sum + (Number(entry.inputTokens) || 0), 0);
+export function totalUsage(entries, minimumRubricVersion = 0) {
+  const billable = billableEntries(entries).filter(
+    (entry) => (Number(entry.rubricVersion) || 0) >= minimumRubricVersion,
+  );
+  const inputTokens = billable.reduce((sum, entry) => sum + (Number(entry.inputTokens) || 0), 0);
   return {
     inputTokens,
-    captures: ok.length,
-    averageInputTokens: ok.length ? inputTokens / ok.length : 0,
+    captures: billable.length,
+    averageInputTokens: billable.length ? inputTokens / billable.length : 0,
   };
 }
 

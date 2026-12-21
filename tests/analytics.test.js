@@ -100,11 +100,76 @@ test("aggregates measured usage and ignores failed captures", () => {
   const result = totalUsage([
     entry("2026-12-21T09:00:00.000Z", "timepass", 1200),
     entry("2026-12-21T09:01:00.000Z", "dsc-project", 1800),
+    {
+      ...entry("2026-12-21T09:01:30.000Z", "outside-scope", 900),
+      status: "ignored",
+    },
     { id: "bad", status: "error", capturedAt: "2026-12-21T09:02:00.000Z", inputTokens: 9999 },
   ]);
-  assert.equal(result.inputTokens, 3000);
+  assert.equal(result.inputTokens, 3900);
+  assert.equal(result.captures, 3);
+  assert.equal(result.averageInputTokens, 1300);
+});
+
+test("keeps outside-scope and failed frames out of tracked time", () => {
+  const now = new Date(2026, 11, 21, 12, 0);
+  const entries = [
+    entry(new Date(2026, 11, 21, 11, 58).toISOString(), "dsc-project"),
+    {
+      ...entry(new Date(2026, 11, 21, 11, 59).toISOString(), "outside-scope"),
+      status: "ignored",
+    },
+    { id: "failed", status: "error", capturedAt: new Date(2026, 11, 21, 12, 0).toISOString() },
+  ];
+  const today = entriesForLocalDay(entries, now);
+  assert.equal(today.length, 1);
+  assert.equal(today[0].category, "dsc-project");
+  const summary = summarizeEntries(entries, ["dsc-project", "timepass", "wiki-watch"]);
+  assert.equal(summary.trackedMinutes, 1);
+  assert.equal(summary.samples, 1);
+});
+
+test("cost average can exclude usage from an older classifier rubric", () => {
+  const result = totalUsage(
+    [
+      { ...entry("2026-12-21T09:00:00.000Z", "dsc-project", 4500), rubricVersion: 1 },
+      { ...entry("2026-12-21T09:01:00.000Z", "dsc-project", 5000), rubricVersion: 2 },
+      {
+        ...entry("2026-12-21T09:02:00.000Z", "outside-scope", 5200),
+        status: "ignored",
+        rubricVersion: 2,
+      },
+    ],
+    2,
+  );
   assert.equal(result.captures, 2);
-  assert.equal(result.averageInputTokens, 1500);
+  assert.equal(result.inputTokens, 10_200);
+  assert.equal(result.averageInputTokens, 5_100);
+});
+
+test("tracked-time analytics exclude entries from a superseded rubric", () => {
+  const now = new Date(2026, 11, 21, 12, 0);
+  const entries = [
+    {
+      ...entry(new Date(2026, 11, 21, 11, 57).toISOString(), "dsc-project", 4500),
+      rubricVersion: 1,
+    },
+    {
+      ...entry(new Date(2026, 11, 21, 11, 58).toISOString(), "dsc-project", 5000),
+      rubricVersion: 2,
+    },
+    {
+      ...entry(new Date(2026, 11, 21, 11, 59).toISOString(), "outside-scope", 5200),
+      status: "ignored",
+      rubricVersion: 2,
+    },
+  ];
+  const current = entriesForLocalDay(entries, now, 2);
+  assert.equal(current.length, 1);
+  const summary = summarizeEntries(entries, ["dsc-project"], 1, 2);
+  assert.equal(summary.trackedMinutes, 1);
+  const timeline = buildDayTimeline(entries, now, 48, 1, 2);
+  assert.equal(timeline.reduce((sum, slice) => sum + slice.minutes, 0), 1);
 });
 
 test("renders a conic gradient from category totals", () => {
